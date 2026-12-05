@@ -97,7 +97,9 @@ fieldset{border:1px solid var(--line);border-radius:16px;padding:16px;display:gr
 .fl{display:grid;gap:4px;font-size:14px;font-weight:600}.fl small{font-weight:400;color:var(--mut)}
 .prop{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;align-items:start;background:var(--card);border-radius:14px;padding:10px 12px}
 .prop input{width:24px;height:24px;margin:10px}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#14213d;color:#fff;padding:12px 18px;border-radius:12px;z-index:20;font-size:15px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#14213d;color:#fff;padding:12px 18px;border-radius:12px;z-index:20;font-size:15px;white-space:nowrap}
+.chkl{display:flex;gap:12px;align-items:center;min-height:44px;font-weight:600}.chkl input{width:24px;height:24px;flex:none;accent-color:var(--sun)}
+.alert{background:var(--sunS);border-radius:12px;padding:12px 14px;display:grid;gap:8px}
 .rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:26px}.rules div{background:var(--sunS);border-radius:14px;padding:12px 14px;font-size:15px}
 @media(max-width:600px){.rules{grid-template-columns:1fr}}
 </style>
@@ -128,10 +130,13 @@ function defaults(){const c=key(today());const h=(id,name,time,days,mini,cue)=>(
  h('h5','Trening siłowy','11:00',[1,3,5],'Przebierz się i zrób rozgrzewkę','Po nauce idę do domowej siłowni'),
  h('h6','Bieganie','10:00',[6],'10 minut marszobiegu','W sobotę po śniadaniu zakładam buty'),
  h('h7','Zdrowe jedzenie','',ALL,'Warzywa do każdego posiłku, zero słodkich napojów','Wieczorem szykuję jedzenie na jutro')]}}
+const REM={on:true,eveOn:true,evening:'20:00'};
 let S=(()=>{try{const j=JSON.parse(localStorage.getItem(LS));if(j&&Array.isArray(j.habits))return j}catch(e){}return defaults()})();
+if(!S.rem)S.rem={...REM};
 let cur=today(),tab='dzis',saveT=null,editId=null,props=[];
 const status=t=>{$('#stat').textContent=t};
-function save(){S.updated=Date.now();try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}render()}
+function save(){S.updated=Date.now();try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}render();syncAndroid()}
+function syncAndroid(){if(!(window.Android&&Android.sync))return;const k=key(today());try{Android.sync(JSON.stringify({rem:S.rem||REM,today:k,done:Object.keys(S.log[k]||{}),habits:S.habits.map(h=>({id:h.id,name:h.name,time:h.time,days:h.days,mini:h.mini,created:h.created}))}))}catch(e){}}
 
 const sched=(h,d)=>h.days.includes(d.getDay())&&key(d)>=h.created;
 const done=(h,k)=>!!(S.log[k]&&S.log[k][h.id]);
@@ -176,8 +181,15 @@ function form(h){h=h||{name:'',time:'',days:ALL,mini:'',cue:''};
  <label class="fl">Wersja minimum <small>– zasada 2 minut, na gorsze dni</small><input id="fMini" value="${esc(h.mini)}"></label>
  <label class="fl">Kiedy i gdzie <small>– „Po [obecny nawyk] zrobię [nowy nawyk]”</small><input id="fCue" value="${esc(h.cue)}"></label>
  <div class="row"><button class="pri" data-act="saveH">${editId?'Zapisz zmiany':'Dodaj nawyk'}</button>${editId?'<button data-act="cancel">Anuluj</button>':''}</div></fieldset>`}
+function vRem(){const R=S.rem||REM,app=!!(window.Android&&Android.sync),allowed=app&&Android.notificationsAllowed?Android.notificationsAllowed():true;
+ return`<fieldset><legend>Przypomnienia</legend>${app&&!allowed?`<div class="alert"><b>Powiadomienia są wyłączone w telefonie.</b><span class="sm">Bez nich przypomnienia nie przyjdą.</span><div><button class="pri" data-act="notifSet">Włącz powiadomienia</button></div></div>`:''}
+ <label class="chkl"><input type="checkbox" id="rOn" ${R.on?'checked':''}> O godzinie każdego nawyku</label>
+ <p class="mut sm" style="margin:-8px 0 0 36px">Tylko nawyki z ustawioną godziną. Jeśli już odhaczony – nie przypomina.</p>
+ <label class="chkl"><input type="checkbox" id="rEve" ${R.eveOn?'checked':''}> Wieczorne przypomnienie o tym, czego jeszcze nie zrobiłeś</label>
+ <label class="fl" style="max-width:180px;margin-left:36px">Godzina<input type="time" id="rTime" value="${esc(R.evening)}"></label>
+ ${app?'<div class="row"><button data-act="testN">Wyślij próbne powiadomienie</button></div>':'<p class="mut sm" style="margin:0">Przypomnienia działają w aplikacji na telefonie.</p>'}</fieldset>`}
 function vNawyki(){const e=editId&&S.habits.find(x=>x.id===editId);
- return`${form(e)}<h3 class="sec">Twoje nawyki (${S.habits.length})</h3><div class="ed">${sorted().map(h=>`<div class="erow"><div><b>${esc(h.name)}</b><div class="mut sm">${esc(h.time||'bez godziny')} · ${h.days.length===7?'codziennie':ORDER.filter(d=>h.days.includes(d)).map(d=>DN[d]).join(', ')}</div></div><div class="act"><button data-act="edit" data-id="${esc(h.id)}">Edytuj</button><button data-act="del" data-id="${esc(h.id)}" aria-label="Usuń ${esc(h.name)}">Usuń</button></div></div>`).join('')}</div>
+ return`${vRem()}${form(e)}<h3 class="sec">Twoje nawyki (${S.habits.length})</h3><div class="ed">${sorted().map(h=>`<div class="erow"><div><b>${esc(h.name)}</b><div class="mut sm">${esc(h.time||'bez godziny')} · ${h.days.length===7?'codziennie':ORDER.filter(d=>h.days.includes(d)).map(d=>DN[d]).join(', ')}</div></div><div class="act"><button data-act="edit" data-id="${esc(h.id)}">Edytuj</button><button data-act="del" data-id="${esc(h.id)}" aria-label="Usuń ${esc(h.name)}">Usuń</button></div></div>`).join('')}</div>
  <fieldset style="margin-top:26px"><legend>Tożsamość</legend><label class="fl">Kim chcesz się stać? <small>Pokazuje się na górze strony</small><textarea id="fIdent" rows="2">${esc(S.identity)}</textarea></label><div class="row"><button data-act="saveId">Zapisz</button></div></fieldset>
  <fieldset><legend>Kopia zapasowa</legend><p class="mut sm" style="margin:0">Dane są tylko w tym telefonie. Co jakiś czas zapisz kopię – np. na Dysk Google.</p><div class="row"><button data-act="copy">Zapisz kopię do pliku</button><label class="fl" style="display:inline-grid"><span style="min-height:44px;display:grid;place-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 14px;background:var(--card);font-weight:400">Wczytaj kopię z pliku</span><input type="file" id="fImp" accept=".json,application/json" style="position:absolute;opacity:0;width:1px"></label></div><div class="mut sm" id="cpMsg"></div></fieldset>`}
 
@@ -220,6 +232,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  else if(a==='copy'){const json=JSON.stringify(S),name='nawyki-kopia-'+key(today())+'.json';if(window.Android&&Android.saveBackup)Android.saveBackup(json,name);else{try{await navigator.clipboard.writeText(json);toast('Skopiowano dane do schowka')}catch(err){toast('Nie udało się zapisać kopii')}}}
  else if(a==='gen'){const txt=$('#planTxt').value.trim();S.plan=txt;if(!txt)return;props=localParse(txt);$('#genMsg').textContent=props.length?'Sprawdź i zaznacz, co dodać.':'Nic nie rozpoznano.';try{localStorage.setItem(LS,JSON.stringify(S))}catch(err){}render()}
  else if(a==='addP'){const on=[...document.querySelectorAll('[data-pi]')].filter(i=>i.checked).map(i=>props[+i.dataset.pi]);on.forEach(p=>S.habits.push({id:nid(),...p,created:key(today())}));props=[];tab='dzis';save()}
+ else if(a==='testN'){if(window.Android&&Android.testNotify)Android.testNotify()}
+ else if(a==='notifSet'){if(window.Android&&Android.openNotificationSettings)Android.openNotificationSettings()}
  else if(a==='clrP'){props=[];render()}
 });
 let noteT=null;
@@ -228,7 +242,10 @@ render();
 setInterval(()=>{if(key(today())!==key(new Date(Date.now()-60000)))cur=today(),render()},60000);
 
 window.toast=t=>{const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2600)};
-document.addEventListener('change',e=>{if(e.target.id!=='fImp'||!e.target.files[0])return;const f=e.target.files[0];f.text().then(t=>{const j=JSON.parse(t);if(!Array.isArray(j.habits))throw 0;S=j;S.log=S.log||{};S.notes=S.notes||{};save();toast('Kopia wczytana')}).catch(()=>toast('To nie jest kopia z tej aplikacji'))});
+document.addEventListener('change',e=>{const t=e.target.id;if(t==='rOn'||t==='rEve'||t==='rTime'){S.rem={on:$('#rOn').checked,eveOn:$('#rEve').checked,evening:$('#rTime').value||'20:00'};save();if(window.Android)toast('Zapisano przypomnienia');return}if(e.target.id!=='fImp'||!e.target.files[0])return;const f=e.target.files[0];f.text().then(t=>{const j=JSON.parse(t);if(!Array.isArray(j.habits))throw 0;S=j;S.log=S.log||{};S.notes=S.notes||{};save();toast('Kopia wczytana')}).catch(()=>toast('To nie jest kopia z tej aplikacji'))});
+let lastDay=key(today());
+window.onAppResume=()=>{const k=key(today());if(k!==lastDay){lastDay=k;cur=today()}render();syncAndroid()};
+syncAndroid();
 window.goBack=()=>{if(editId){editId=null;render();return true}if(props.length&&tab==='plan'){props=[];render();return true}if(tab!=='dzis'){tab='dzis';render();window.scrollTo(0,0);return true}if(key(cur)!==key(today())){cur=today();render();return true}return false};
 }
 </script>

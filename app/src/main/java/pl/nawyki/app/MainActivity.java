@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -74,6 +75,19 @@ public class MainActivity extends Activity {
         });
 
         web.loadUrl("file:///android_asset/index.html");
+
+        Reminders.createChannel(this);
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 3);
+        }
+    }
+
+    /** Po powrocie do aplikacji (np. następnego dnia) odśwież widok i plan przypomnień */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) web.evaluateJavascript("window.onAppResume && onAppResume()", null);
     }
 
     @Override
@@ -112,6 +126,34 @@ public class MainActivity extends Activity {
         public String version() {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
             catch (Exception e) { return "?"; }
+        }
+
+        /** Plan przypomnień: nawyki, godziny, ustawienia i co już odhaczone dziś */
+        @JavascriptInterface
+        public void sync(String json) {
+            Reminders.save(MainActivity.this, json);
+        }
+
+        @JavascriptInterface
+        public void testNotify() {
+            Reminders.notify(MainActivity.this, 998, "Tak wygląda przypomnienie",
+                    "Minimum: 5 nowych słówek. Odhacz nawyk w aplikacji.");
+        }
+
+        @JavascriptInterface
+        public boolean notificationsAllowed() {
+            return getSystemService(android.app.NotificationManager.class).areNotificationsEnabled();
+        }
+
+        @JavascriptInterface
+        public void openNotificationSettings() {
+            runOnUiThread(() -> {
+                Intent i = new Intent("android.settings.APP_NOTIFICATION_SETTINGS");
+                i.putExtra("android.provider.extra.APP_PACKAGE", getPackageName());
+                try { startActivity(i); } catch (ActivityNotFoundException e) {
+                    Toast.makeText(MainActivity.this, "Otwórz Ustawienia > Aplikacje > Moje Nawyki", Toast.LENGTH_LONG).show();
+                }
+            });
         }
 
         @JavascriptInterface
